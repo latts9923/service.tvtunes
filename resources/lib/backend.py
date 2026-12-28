@@ -7,25 +7,21 @@ import xbmcaddon
 import xbmcgui
 
 # Add JSON support for queries
-if sys.version_info.major == 3:
+try:
     import simplejson as json
-else:
+except ImportError:
     import json
 
-#from settings import log
-from resources.lib.utils import log_msg
-
-# Import the common settings
-from resources.lib.settings import Settings
-#from resources.lib.settings import log
-from resources.lib.settings import os_path_join
-from resources.lib.settings import os_path_split
-from resources.lib.settings import normalize_string
-from resources.lib.settings import WindowShowing
-
-from resources.lib.themeFinder import ThemeFiles
-from resources.lib.themeFinder import MusicThemeFiles
-from resources.lib.themePlayer import ThemePlayer
+try:
+    from resources.lib.utils import log_msg
+    from resources.lib.settings import Settings, os_path_join, os_path_split, normalize_string, WindowShowing
+    from resources.lib.themeFinder import ThemeFiles, MusicThemeFiles
+    from resources.lib.themePlayer import ThemePlayer
+except ModuleNotFoundError:
+    from utils import log_msg
+    from settings import Settings, os_path_join, os_path_split, normalize_string, WindowShowing
+    from themeFinder import ThemeFiles, MusicThemeFiles
+    from themePlayer import ThemePlayer
 
 #########################################################
 # Class to handle delaying the start of playing a theme
@@ -94,8 +90,9 @@ class DelayedStartTheme():
 # Class to run the program back-end in
 ###########################################
 class TunesBackend():
-    def __init__(self):
-        self.themePlayer = ThemePlayer()
+    def __init__(self, monitor=None):
+        self.monitor = monitor if monitor is not None else xbmc.Monitor()
+        self.themePlayer = ThemePlayer(self.monitor)
         log_msg("### starting TvTunes Backend ###")
         self.newThemeFiles = ThemeFiles("")
         self.oldThemeFiles = ThemeFiles("")
@@ -110,9 +107,11 @@ class TunesBackend():
     def runAsAService(self):
         logVideoLibraryNotShowing = True
 
-        while not xbmc.Monitor().abortRequested():
+        while not self.monitor.abortRequested():
             # Wait a little before starting the check each time
-            xbmc.sleep(200)
+            # monitor.waitForAbort(0.2) returns True if Kodi requests shutdown
+            if self.monitor.waitForAbort(0.2):
+                break
 
             # Check the forced TV Tunes status at the start of the loop, if this is True
             # then we don't want to stop themes until the next iteration, this stops the case
@@ -138,7 +137,7 @@ class TunesBackend():
                     # screen-saver, otherwise the action of us stopping the theme will reset the
                     # timeout and the user will have to wait longer
                     log_msg("TunesBackend: Restarting screensaver that TvTunes stopped")
-                    executebuiltin("ActivateScreensaver", True)
+                    xbmc.executebuiltin("ActivateScreensaver", True)
                 continue
 
             # Check if TvTunes is blocked from playing any themes
@@ -147,7 +146,7 @@ class TunesBackend():
                 continue
 
             if (not WindowShowing.isVideoLibrary()) and (not WindowShowing.isMusicSection()):
-                log_msg("TunesBackend: Video Library no longer visible", logVideoLibraryNotShowing)
+            #    log_msg("TunesBackend: Video Library no longer visible", logVideoLibraryNotShowing)
                 logVideoLibraryNotShowing = False
                 # End playing cleanly (including any fade out) and then stop everything
                 self.stop()
@@ -261,14 +260,122 @@ class TunesBackend():
         # Only need the theme path for videos
         if not WindowShowing.isMusicSection():
             # Check if the files are stored in a custom path
-            if Settings.isCustomPathEnabled():
-                if not WindowShowing.isMovies():
-                    videotitle = xbmc.getInfoLabel("ListItem.TVShowTitle")
-                else:
-                    videotitle = xbmc.getInfoLabel("ListItem.Title")
-                videotitle = normalize_string(videotitle)
-                themePath = os_path_join(Settings.getCustomPath(), videotitle)
 
+            if Settings.isCustomPathEnabled():
+                mediaPath = ""
+                collectionTitle = ""
+
+                try:
+                    if WindowShowing.isMovies():
+                        # Get the actual movie folder and its collection ID
+                        dbid = xbmc.getInfoLabel("ListItem.DBID")
+
+                        if dbid:
+                            query = {
+                                "jsonrpc": "2.0",
+                                "method": "VideoLibrary.GetMovieDetails",
+                                "params": {
+                                    "movieid": int(dbid),
+                                    "properties": ["file", "setid"]
+                                },
+                                "id": 1
+                            }
+
+                            response = json.loads(
+                                xbmc.executeJSONRPC(json.dumps(query))
+                            )
+
+                            movieDetails = response.get(
+                                "result", {}
+                            ).get("moviedetails", {})
+
+                            mediaPath = movieDetails.get("file", "")
+                            setid = movieDetails.get("setid", 0)
+
+                            # If this movie belongs to a collection, get its title
+                            if setid not in (None, "", 0, "0", -1, "-1"):
+                                collectionTitle = self._getMovieSetTitle(setid)
+
+                        if mediaPath:
+                            movieFolder = os_path_split(mediaPath)[0]
+                            videotitle = os_path_split(movieFolder)[1]
+                        else:
+                            videotitle = xbmc.getInfoLabel("ListItem.Title")
+
+                    else:
+                        # Get the actual TV show folder from its library file path
+                        tvshowid = xbmc.getInfoLabel("ListItem.TVShowDBID")
+
+                        if not tvshowid:
+                            tvshowid = xbmc.getInfoLabel("ListItem.DBID")
+
+                        if tvshowid:
+                            query = {
+                                "jsonrpc": "2.0",
+                                "method": "VideoLibrary.GetTVShowDetails",
+                                "params": {
+                                    "tvshowid": int(tvshowid),
+                                    "properties": ["file"]
+                                },
+                                "id": 1
+                            }
+
+                            response = json.loads(
+                                xbmc.executeJSONRPC(json.dumps(query))
+                            )
+
+                            mediaPath = response.get(
+                                "result", {}
+                            ).get(
+                                "tvshowdetails", {}
+                            ).get("file", "")
+
+                        if mediaPath:
+                            videotitle = os_path_split(mediaPath)[1]
+                        else:
+                            videotitle = xbmc.getInfoLabel("ListItem.TVShowTitle")
+
+                    # Prefer the shared collection theme when one exists
+                    if collectionTitle:
+                        sharedPath = os_path_join(
+                            Settings.getCustomPath(),
+                            collectionTitle
+                        )
+
+                        sharedThemes = ThemeFiles(sharedPath)
+
+                        if sharedThemes.hasThemes():
+                            themePath = sharedPath
+                            log_msg(
+                                "TunesBackend: Using shared movie collection theme: %s"
+                                % sharedPath
+                            )
+                        else:
+                            themePath = os_path_join(
+                                Settings.getCustomPath(),
+                                videotitle
+                            )
+                    else:
+                        themePath = os_path_join(
+                            Settings.getCustomPath(),
+                            videotitle
+                        )
+
+                except Exception:
+                    log_msg(
+                        "TunesBackend: Failed to resolve media folder: "
+                        + traceback.format_exc()
+                    )
+
+                    if WindowShowing.isMovies():
+                        videotitle = xbmc.getInfoLabel("ListItem.Title")
+                    else:
+                        videotitle = xbmc.getInfoLabel("ListItem.TVShowTitle")
+
+                    themePath = os_path_join(
+                        Settings.getCustomPath(),
+                        videotitle
+                    )
             # Looking at the TV Show information page
             elif WindowShowing.isMovieInformation() and (WindowShowing.isTvShowTitles() or WindowShowing.isTvShows()):
                 themePath = xbmc.getInfoLabel("ListItem.FilenameAndPath")
@@ -288,24 +395,100 @@ class TunesBackend():
 
         log_msg("TunesBackend: themePath = %s" % themePath, debug_logging_enabled)
 
+
         # Check if the selection is a Movie Set
         if WindowShowing.isMovieSet():
+            setid = xbmc.getInfoLabel("ListItem.DBID")
+
+            collectionTitle = (
+                self._getMovieSetTitle(setid)
+                if setid not in (None, "", 0, "0", -1, "-1")
+                else ""
+            )
+
             movieSetMap = self._getMovieSetFileList()
 
             if Settings.isCustomPathEnabled():
-                # Need to make the values part (the path) point to the custom path
-                # rather than the video file
-                for aKey in movieSetMap.keys():
-                    videotitle = normalize_string(aKey)
-                    movieSetMap[aKey] = os_path_join(Settings.getCustomPath(), videotitle)
+                # First look for one shared theme for the entire collection
+                sharedThemes = ThemeFiles("")
 
-            if len(movieSetMap) < 1:
-                themefile = ThemeFiles("", debug_logging_enabled=debug_logging_enabled)
+                if collectionTitle:
+                    sharedPath = os_path_join(
+                        Settings.getCustomPath(),
+                        collectionTitle
+                    )
+
+                    sharedThemes = ThemeFiles(
+                        sharedPath,
+                        debug_logging_enabled=debug_logging_enabled
+                    )
+
+                if sharedThemes.hasThemes():
+                    themefile = sharedThemes
+                    log_msg(
+                        "TunesBackend: Using shared movie collection theme: %s"
+                        % sharedPath,
+                        debug_logging_enabled
+                    )
+                else:
+                    # No shared theme exists, so use individual movie themes
+                    movieThemePaths = []
+
+                    for movieFile in movieSetMap.values():
+                        movieFolder = os_path_split(movieFile)[0]
+                        movieFolderName = os_path_split(movieFolder)[1]
+
+                        movieThemePaths.append(
+                            os_path_join(
+                                Settings.getCustomPath(),
+                                movieFolderName
+                            )
+                        )
+
+                    if movieThemePaths:
+                        themefile = ThemeFiles(
+                            Settings.getCustomPath(),
+                            movieThemePaths,
+                            debug_logging_enabled=debug_logging_enabled
+                        )
+                    else:
+                        themefile = ThemeFiles(
+                            "",
+                            debug_logging_enabled=debug_logging_enabled
+                        )
+
             else:
-                themefile = ThemeFiles(themePath, movieSetMap.values(), debug_logging_enabled=debug_logging_enabled)
+                # Custom path disabled: check the parent collection folder on disk first,
+                # then fall back to the individual movie folders inside the set
+                if len(movieSetMap) < 1:
+                    themefile = ThemeFiles(
+                        "",
+                        debug_logging_enabled=debug_logging_enabled
+                    )
+                else:
+                    firstMovieFile = next(iter(movieSetMap.values()))
+                    firstMovieFolder = os_path_split(firstMovieFile)[0]
+                    collectionFolder = os_path_split(firstMovieFolder)[0]
 
-        # When the reference is into the database and not the file system
-        # then don't return it
+                    sharedThemes = ThemeFiles(
+                        collectionFolder,
+                        debug_logging_enabled=debug_logging_enabled
+                    )
+
+                    if sharedThemes.hasThemes():
+                        themefile = sharedThemes
+                        log_msg(
+                            "TunesBackend: Using collection folder theme: %s"
+                            % collectionFolder,
+                            debug_logging_enabled
+                        )
+                    else:
+                        themefile = ThemeFiles(
+                            themePath,
+                            movieSetMap.values(),
+                            debug_logging_enabled=debug_logging_enabled
+                        )
+
         elif themePath.startswith("videodb:"):
             # If in either the Tv Show List or the Movie list then
             # need to stop the theme is selecting the back button
@@ -331,7 +514,7 @@ class TunesBackend():
                             filterStr = '{"operator": "is", "field": "title", "value": "%s"}' % tvshowTitle
                             cmd = '{"jsonrpc": "2.0", "method": "VideoLibrary.GetTVShows", "params": {"properties": ["file"], "filter": %s},"id": 1 }' % filterStr
                             json_query = xbmc.executeJSONRPC(cmd)
-                            json_query = simplejson.loads(json_query)
+                            json_query = json.loads(json_query)
                             if ("result" in json_query) and ('tvshows' in json_query['result']):
                                 # Get the path to the TV Show and compare it to where we were previously
                                 # looking
@@ -348,6 +531,35 @@ class TunesBackend():
                             log_msg("TunesBackend: Failed to check root TV Show %s" % traceback.format_exc(), debug_logging_enabled)
 
         return themefile
+    # Gets the title of a movie collection from Kodi
+    def _getMovieSetTitle(self, setid):
+        try:
+            query = {
+                "jsonrpc": "2.0",
+                "method": "VideoLibrary.GetMovieSetDetails",
+                "params": {
+                    "setid": int(setid),
+                    "properties": ["title"]
+                },
+                "id": 1
+            }
+
+            response = json.loads(
+                xbmc.executeJSONRPC(json.dumps(query))
+            )
+
+            return response.get(
+                "result", {}
+            ).get(
+                "setdetails", {}
+            ).get("title", "")
+
+        except Exception:
+            log_msg(
+                "TunesBackend: Failed to resolve movie collection title: "
+                + traceback.format_exc()
+            )
+            return ""
 
     # Gets the list of movies in a movie set
     def _getMovieSetFileList(self):
@@ -359,6 +571,8 @@ class TunesBackend():
             # Get Movie Set Data Base ID
             dbid = xbmc.getInfoLabel("ListItem.DBID")
             # Get movies from Movie Set
+            if not dbid:
+                return movieSetMap
             json_query = xbmc.executeJSONRPC('{"jsonrpc": "2.0", "method": "VideoLibrary.GetMovieSetDetails", "params": {"setid": %s, "properties": [ "thumbnail" ], "movies": { "properties":  [ "file", "title"], "sort": { "order": "ascending",  "method": "title" }} },"id": 1 }' % dbid)
             #json_query = str(json_query.encode('utf-8'), errors='ignore')
             json_query = json.loads(json_query)

@@ -4,6 +4,11 @@ import sys
 import time
 import traceback
 import xbmc
+import xbmcaddon
+
+# Fade in duration
+addon = xbmcaddon.Addon()
+#duration_val = addon.getSetting("fadeInTime")
 
 # Add JSON support for queries
 if sys.version_info < (2, 7):
@@ -11,20 +16,23 @@ if sys.version_info < (2, 7):
 else:
     import json as simplejson
 
-#from settings import log
-from resources.lib.utils import log_msg
-
-# Import the common settings
-from resources.lib.settings import Settings
-#from resources.lib.settings import log
-from resources.lib.settings import WindowShowing
+try:
+    from resources.lib.utils import log_msg
+    from resources.lib.settings import Settings, WindowShowing
+except ModuleNotFoundError:
+    from utils import log_msg
+    from settings import Settings, WindowShowing
 
 
 ###################################
 # Custom Player to play the themes
 ###################################
 class ThemePlayer(xbmc.Player):
-    def __init__(self, *args):
+    
+    def __init__(self, monitor=None, *args):
+        # Store the service monitor
+        self.monitor = monitor if monitor is not None else xbmc.Monitor()
+
         # Record if the volume is currently altered
         self.hasChangedVolume = False
         # Save the volume from before any alterations
@@ -147,15 +155,15 @@ class ThemePlayer(xbmc.Player):
             self._lowerVolume()
 
             if Settings.isFadeIn():
-                # Get the current volume - this is our target volume
+            # Get the current volume - this is our target volume
                 targetVol = self._getVolume()
                 cur_vol_perc = 1
 
                 # Calculate how fast to fade the theme, this determines
                 # the number of step to drop the volume in
-                numSteps = 10
+                numSteps = int(addon.getSetting("fadeInTime"))
                 if fastFade:
-                    numSteps = numSteps / 2
+                    numSteps = numSteps / 20
 
                 vol_step = targetVol / numSteps
                 # Reduce the volume before starting
@@ -166,14 +174,14 @@ class ThemePlayer(xbmc.Player):
 
                 # Wait until playing has started
                 maxLoop = 100
-                while (not self.isPlaying()) and (not xbmc.Monitor().abortRequested) and (maxLoop > 0):
+                while (not self.isPlaying()) and (not self.monitor.abortRequested()) and (maxLoop > 0):
                     maxLoop = maxLoop - 1
                     xbmc.sleep(30)
 
                 for step in range(0, (int(numSteps) - 1)):
                     # If the system is going to be shut down then we need to reset
                     # everything as quickly as possible
-                    if WindowShowing.isShutdownMenu() or xbmc.Monitor().abortRequested:
+                    if WindowShowing.isShutdownMenu() or self.monitor.abortRequested():
                         log_msg("ThemePlayer: Shutdown menu detected, cancelling fade in")
                         break
                     vol = cur_vol_perc + vol_step
@@ -260,7 +268,7 @@ class ThemePlayer(xbmc.Player):
             else:
                 log_msg("ThemePlayer: No reduced volume option set")
         except:
-            log_msg("ThemePlayer: %s" % traceback.format_exc(), True, LOGERROR)
+            log_msg("ThemePlayer: %s" % traceback.format_exc(), xbmc.LOGERROR)
 
     # Graceful end of the playing, will fade if set to do so
     def endPlaying(self, fastFade=False, slowFade=False):
@@ -276,7 +284,7 @@ class ThemePlayer(xbmc.Player):
 
             # Calculate how fast to fade the theme, this determines
             # the number of step to drop the volume in
-            numSteps = 10
+            numSteps = int(addon.getSetting("fadeOutTime"))
             if fastFade:
                 numSteps = numSteps / 2
             elif slowFade:
@@ -287,7 +295,7 @@ class ThemePlayer(xbmc.Player):
             for step in range(0, int(numSteps - 1)):
                 # If the system is going to be shut down then we need to reset
                 # everything as quickly as possible
-                if WindowShowing.isShutdownMenu() or xbmc.Monitor().abortRequested():
+                if WindowShowing.isShutdownMenu() or self.monitor.abortRequested():
                     log_msg("ThemePlayer: Shutdown menu detected, cancelling fade out")
                     break
                 vol = cur_vol - vol_step
@@ -312,7 +320,7 @@ class ThemePlayer(xbmc.Player):
                         # So we know that we did play a video, now we are
                         # playing an audio file, so set repeat on the current item
                         log_msg("ThemePlayer: Setting single track to repeat %s" % self.playListItems[1])
-                        executebuiltin("PlayerControl(RepeatOne)")
+                        xbmc.executebuiltin("PlayerControl(RepeatOne)")
                         self.repeatOneSet = True
         except:
             log_msg("ThemePlayer: Failed to check audio repeat after video")
