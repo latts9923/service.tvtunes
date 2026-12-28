@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="service.tvtunes" name="TVTunes" version="2.1.2" provider-name="latts">
+<addon id="service.tvtunes" name="TVTunes" version="2.1.7" provider-name="latts9923, mikeSiLVO">
 	<requires>
 		<import addon="xbmc.python" version="3.0.0"/>
 		<import addon="script.module.simplejson" version="3.17.0+matrix.2"/>
@@ -53,11 +53,15 @@
 		<description lang="sv">Detta skript hjälper dig att hitta teman till ditt tv-seriebibliotek från www.televisiontunes.com som sparas i theme.mp3 filer i varje tv-seriemapp som sedan spelas när du öppnar tv-seriemappen (ditt skal måste vara kompatibelt för detta)</description>
 		<language></language>
 		<platform>all</platform>
-		<news>[B][COLOR=FF2CD13B]v2.1.2[/COLOR][/B] - Release date October 31, 2025[CR]
-[B][COLOR=FFFFA500]FIX[/COLOR][/B]
-• I fixed a problem with the random song not playing for the artist while browsing music.
+		<news>[B][COLOR=FF2CD13B]v2.1.7[/COLOR][/B] - Release date December 28, 2026[CR]
+[B][COLOR=FFFFA500]ADDITIONS[/COLOR][/B]
+• The theme will now play for your Movie/TV Show regardless of how many nested subfolders you may have (e.g. TV Show/Season 1/S01E01/S01E01.mkv). Thanks to Iterativehail27 for the addition!
+• TV Tunes will now use literal naming schemes to fetch the theme file. For example, the folder can be named "Jin Roh The Wolf Brigade (1999) {TMDB=823}". Thanks to Iterativehail27 for the addition!
+• If you have a custom theme path entered, you can now place a theme file in your Collection's name folder that will take priority and play over any themes you may have in your Movie subfolders. If the theme is missing under the Collection folder, TV Tunes will then search your Movie folders for a theme. Thanks to Iterativehail27 for the addition!
+• I also added the same ability to have a custom theme in your collection folder if you do not have a custom theme path entered. If you have structured folders like Movies/Collection Name/(Movie Name 1, Movie Name2, etc.), you can now place a theme file in your Collection Name folder that will take priority and play over any themes you may have in your Movie subfolders. If the theme is missing under the Collection folder, TV Tunes will then search your Movie folders for a theme.
 		</news>
 		<license>See LICENSE.txt</license>
+		<website>https://github.com/latts9923/service.tvtunes</website>
 		<forum>https://forum.kodi.tv/showthread.php?tid=347428</forum>
 		<assets>
 			<icon>icon.png</icon>

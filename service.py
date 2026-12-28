@@ -20,7 +20,7 @@ CWD = ADDON.getAddonInfo('path')
 LIB_DIR = xbmcvfs.translatePath(os.path.join(CWD, 'resources', 'lib'))
 
 
-# Class to detect when something in the system has changed
+# Consolidated Monitor class to handle settings changes and shutdown
 class TvTunesMonitor(xbmc.Monitor):
     def onSettingsChanged(self):
         log("TvTunesMonitor: Notification of settings change received")
@@ -32,7 +32,7 @@ class TvTunesMonitor(xbmc.Monitor):
 ##################################
 if __name__ == '__main__':
     log("Starting TvTunes Service %s" % ADDON.getAddonInfo('version'))
-
+        
     # Check if the settings mean we want to reset the volume on startup
     startupVol = Settings.getStartupVolume()
 
@@ -42,20 +42,27 @@ if __name__ == '__main__':
         log("TvTunesService: Setting volume to %s" % startupVol)
         xbmc.executebuiltin('SetVolume(%d)' % startupVol, True)
 
+    # Create a single monitor instance to share across the service
+    monitor = TvTunesMonitor()
+
     # Make sure the user wants to play themes
     if Settings.isThemePlayingEnabled():
         log("TvTunesService: Theme playing enabled")
 
-        # Create a monitor so we can reload the settings if they change
-        systemMonitor = TvTunesMonitor()
-
-        # Start looping to perform the TvTune theme operations
-        main = TunesBackend()
+        # Start looping to perform the TvTune theme operations (passing our monitor)
+        main = TunesBackend(monitor)
 
         # Start the themes running
         main.runAsAService()
 
         del main
-        del systemMonitor
     else:
         log("TvTunesService: Theme playing disabled")
+        
+        # Keep the service running to watch for settings changes, exiting instantly on shutdown
+        while not monitor.abortRequested():
+            if monitor.waitForAbort(10):
+                break
+
+    del monitor
+    log("TVTunes service stopped cleanly.")

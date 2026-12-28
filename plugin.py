@@ -148,7 +148,6 @@ class MenuNavigator():
             origTitleRequest = ''
 
         json_query = executeJSONRPC('{"jsonrpc": "2.0", "method": "Videos.%s", "params": {"properties": ["title", "file", "thumbnail", "fanart", "year"%s], "sort": { "method": "title" } }, "id": 1}' % (jsonGet, origTitleRequest))
-#        json_query = executeJSONRPC('{"jsonrpc": "2.0", "method": "Videos.%s", "params": {"properties": ["title", "file", "thumbnail", "fanart", "imdbnumber", "year"%s], "sort": { "method": "title" } }, "id": 1}' % (jsonGet, origTitleRequest))
         json_query = unicode(json_query, 'utf-8', errors='ignore')
         json_response = simplejson.loads(json_query)
         log(json_response)
@@ -262,17 +261,21 @@ class MenuNavigator():
             playlist = themeFiles.getThemePlaylist()
             # Stop playing any existing theme
             self._stopPlayingTheme()
-            Player().play(playlist)
+            xbmc.Player().play(playlist)
         else:
             log("No themes found for %s" % path)
         del themeFiles
 
     def _stopPlayingTheme(self):
         # Check if a tune is already playing
-        if Player().isPlayingAudio():
-            Player().stop()
-        while Player().isPlayingAudio():
-            sleep(5)
+        player = xbmc.Player()
+        if player.isPlayingAudio():
+            player.stop()
+        
+        monitor = xbmc.Monitor()
+        while player.isPlayingAudio():
+            if monitor.waitForAbort(1):
+                break
 
     # Moves a theme that is not in a theme folder to a theme folder
     def _moveToThemeFolder(self, directory):

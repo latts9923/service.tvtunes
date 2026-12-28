@@ -1,3 +1,42 @@
+VERSION 2.1.7 - RELEASE DATE 12/28/2026
+
+ADDITIONS:
+• The theme will now play for your Movie/TV Show regardless of how many nested subfolders you may have (e.g. TV Show/Season 1/S01E01/S01E01.mkv). Thanks to Iterativehail27 for the addition!
+• TV Tunes will now use literal naming schemes to fetch the theme file. For example, the folder can be named "Jin Roh The Wolf Brigade (1999) {TMDB=823}". Thanks to Iterativehail27 for the addition!
+• If you have a custom theme path entered, you can now place a theme file in your Collection's name folder that will take priority and play over any themes you may have in your Movie subfolders. If the theme is missing under the Collection folder, TV Tunes will then search your Movie folders for a theme. Thanks to Iterativehail27 for the addition!
+• I also added the same ability to have a custom theme in your collection folder if you do not have a custom theme path entered. If you have structured folders like Movies/Collection Name/(Movie Name 1, Movie Name2, etc.), you can now place a theme file in your Collection Name folder that will take priority and play over any themes you may have in your Movie subfolders. If the theme is missing under the Collection folder, TV Tunes will then search your Movie folders for a theme.
+
+---------------------------------------
+
+VERSION 2.1.6 - RELEASE DATE 08/27/2026
+
+ADDITION:
+• I added two new settings..."FADE IN DURATION" and "FADE OUT DURATION". You can now set a custom time when the fade in and out settings are enabled.
+
+---------------------------------------
+
+VERSION 2.1.5 - RELEASE DATE 06/11/2026
+
+FIX:
+• There was a long standing log error that's been fixed. Thanks to kittmaster for providing the fix!
+• The "FADE IN THE TUNE WHEN STARTING" setting has been fixed. Thanks to kittmaster for providing the fix!
+
+---------------------------------------
+
+VERSION 2.1.4 - RELEASE DATE 03/01/2026
+
+FIX:
+• Video theme bug fixed by mikeSiLVO.
+
+---------------------------------------
+
+VERSION 2.1.3 - RELEASE DATE 02/28/2026
+
+FIX:
+• Log error fixed by mikeSiLVO.
+
+---------------------------------------
+
 VERSION 2.1.2 - RELEASE DATE 10/31/2025
 
 FIX:
